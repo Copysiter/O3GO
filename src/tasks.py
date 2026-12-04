@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, date, timedelta
 from typing import Any, Optional, Tuple, Union
 from celery import Celery, signals
-from kombu import Queue
+from kombu import Exchange, Queue
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import update
 
@@ -25,12 +25,23 @@ celery.conf.result_backend = settings.CELERY_RESULT_BACKEND
 celery.conf.broker_connection_retry_on_startup = True
 celery.conf.worker_hijack_root_logger = False
 celery.conf.worker_redirect_stdouts = False
-celery.conf.task_queues = (Queue('webhooks'), Queue('analytics'))
+# Separate exchanges also isolate us from old bindings on the default
+# 'celery' exchange left in Redis by previous deployments.
+celery.conf.task_queues = (
+    Queue('webhooks', Exchange('o3go.webhooks', type='direct'), routing_key='webhooks'),
+    Queue('analytics', Exchange('o3go.analytics', type='direct'), routing_key='analytics'),
+)
 celery.conf.task_routes = {
-    'webhook': {'queue': 'webhooks'},
-    'analytics': {'queue': 'analytics'},
+    'webhook': {
+        'queue': 'webhooks', 'exchange': 'o3go.webhooks', 'routing_key': 'webhooks',
+    },
+    'analytics': {
+        'queue': 'analytics', 'exchange': 'o3go.analytics', 'routing_key': 'analytics',
+    },
     # The demo/sleep task must not occupy webhook processes.
-    'create_task': {'queue': 'analytics'},
+    'create_task': {
+        'queue': 'analytics', 'exchange': 'o3go.analytics', 'routing_key': 'analytics',
+    },
 }
 
 
