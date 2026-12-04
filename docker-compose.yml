@@ -12,9 +12,6 @@ x-worker: &worker
       condition: service_healthy
     redis:
       condition: service_healthy
-    # API currently performs init_db during startup.
-    api:
-      condition: service_healthy
   stop_grace_period: 5m
   healthcheck:
     test: ["CMD", "python", "healthcheck.py", "worker"]
@@ -75,6 +72,11 @@ services:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      # Existing schema must be initialized before workers consume tasks.
+      worker-webhook:
+        condition: service_healthy
+      worker-analytics:
         condition: service_healthy
     ports:
       - '127.0.0.1:8000:8000'

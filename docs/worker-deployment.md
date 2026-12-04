@@ -78,11 +78,35 @@ If production keeps its separate Flower image, retain its existing configuration
 - API: `/health/live`, HTTP 200 after startup. Deliberately no DB/Redis queries.
 - Workers: addressed ping to `webhook@<hostname>` / `analytics@<hostname>`.
 - Nginx: `/health/live`, HTTP 200; Flower: `/healthcheck`.
-- Workers still await API health because API currently runs `init_db` at startup.
+- Workers await only DB and Redis health. API awaits DB, Redis and both workers' health; Nginx awaits API health. This prevents API startup from accepting new tasks before the worker ping checks pass. An unavailable analytics worker also blocks API startup.
+- API still runs `init_db` at startup. This ordering assumes an already initialized schema and `DATABASE_DELETE_ALL=False`. For an empty database, initialize it before starting consumers (see below). Schema migrations must also finish before workers start.
+- Existing Redis backlog can still be consumed concurrently at worker startup. This change does not fix SQL deadlocks or guarantee that every prefork child is ready.
 - `depends_on: service_healthy` gates startup; it does not continuously restart dependents when a dependency fails.
 - `unless-stopped` restarts terminated containers, not live containers marked unhealthy. Existing autoheal is external and must be reviewed separately. Do not restart every worker merely because Redis is temporarily unreachable.
 - Worker ping probes the parent/control path, not task completion or child progress. API probing a shared port does not verify each Uvicorn process. Monitor queue age, task failures and throughput separately.
 - Worker shutdown grace is 5 minutes; longer tasks may be terminated at the deadline. Early acknowledgment policy is unchanged.
+
+## First launch with an empty database
+
+Before starting API or workers, verify `DATABASE_DELETE_ALL=False` and `DATABASE_CREATE_ALL=True`. Do not use this procedure as a schema migration or reset on production. With consumers stopped, initialize the schema and initial user:
+
+```bash
+docker compose up -d --wait db redis
+docker compose run --rm --no-deps api python -c 'import asyncio; from db.init_db import init_db; asyncio.run(init_db())'
+docker compose up -d
+```
+
+Check initialization logs and the initial user: existing superuser initialization logs exceptions rather than propagating them. `create_all()` does not migrate existing tables.
+
+For an already running installation, changing `depends_on` does not stop API intake while workers restart. To enforce the new order during a planned restart, stop API intake first, then workers, then run `up`:
+
+```bash
+docker compose stop api
+docker compose stop worker-webhook worker-analytics
+docker compose up -d
+```
+
+This causes API downtime; requests during downtime can be lost when senders do not retry. Schedule it accordingly. No DB/Redis restart or queue purge is needed. Early-acknowledged tasks can still be lost if worker shutdown exceeds its grace period.
 
 ## Redis client limit: measure before changing
 
