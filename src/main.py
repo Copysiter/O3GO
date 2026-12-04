@@ -41,6 +41,11 @@ def init_app() -> FastAPI:
         lifespan=lifespan
     )
 
+    @app.get('/health/live', include_in_schema=False)
+    async def liveness():
+        # Liveness is deliberately independent of Redis/PostgreSQL availability.
+        return {'status': 'ok'}
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.BACKEND_CORS_ORIGINS,

@@ -12,8 +12,12 @@ SQLAlchemy-Utils==0.41.1
 asyncpg==0.28.0
 psycopg2-binary==2.9.7
 databases[postgresql]
-redis==6.1.0
-celery==5.4.0
+redis==6.4.0
+celery[redis]==5.7.0
+kombu==5.7.0
+billiard==4.3.2
+amqp==5.4.2
+vine==5.1.0
 flower==2.0.1
 alembic==1.12.0
 aiofiles==23.2.1

@@ -3,6 +3,7 @@ from typing import Any, List  # noqa
 from fastapi import APIRouter, Depends, HTTPException, status  # noqa
 
 from api import deps  # noqa
+from starlette.concurrency import run_in_threadpool
 from tasks import webhook_handler
 from core.logger import logger, E
 import crud, models, schemas  # noqa
@@ -17,7 +18,7 @@ async def webhook(
     _=Depends(deps.check_api_key)
 ) -> Any:
     try:
-        r = webhook_handler.delay(data.model_dump())
+        r = await run_in_threadpool(webhook_handler.delay, data.model_dump())
     except Exception as error:
         logger.exception(event=E.TASK.PUBLISH.ERROR, extra={
             'task_name': 'webhook',

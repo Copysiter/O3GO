@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from api import deps
 from tasks import analytics_handler
@@ -75,7 +76,8 @@ async def run_analytics(
         'user_id': current_user.id,
     }
     try:
-        task = analytics_handler.delay(
+        task = await run_in_threadpool(
+            analytics_handler.delay,
             item.id, data.filters, current_user.id, item.period
         )
     except Exception as error:

@@ -1,80 +1,166 @@
-version: '3.11'
+x-worker: &worker
+  build: .
+  restart: unless-stopped
+  volumes:
+    - ./src/:/app/
+    - ./storage:/storage
+    - ./log:/var/log/o3go
+  env_file:
+    - ./.env
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    # API currently performs init_db during startup.
+    api:
+      condition: service_healthy
+  stop_grace_period: 5m
+  healthcheck:
+    test: ["CMD", "python", "healthcheck.py", "worker"]
+    interval: 60s
+    timeout: 15s
+    retries: 3
+    start_period: 60s
 
 services:
-
   db:
     image: postgres:12
+    restart: unless-stopped
+    command: postgres -c 'max_connections=${POSTGRES_MAX_CONNECTIONS}'
+    shm_size: '2g'
     volumes:
       - postgres_data:/var/lib/postgresql/data/
     env_file:
       - ./.env
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   redis:
     image: redis:7
-    restart: always
-    ports:
-      - '6379:6379'
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   api:
     build:
       context: .
       dockerfile: Dockerfile
+    restart: unless-stopped
     command: python main.py
     volumes:
       - ./src/:/app/
-    env_file:
-      - ./.env
-    tty: true
-    links:
-      - 'db'
-    depends_on:
-      - db
-    ports:
-      - '8000:8000'
-
-  worker:
-    build: .
-    command: celery -A tasks.celery worker --loglevel=info
-    volumes:
-      - ./src/:/app/
-    env_file:
-      - ./.env
-    depends_on:
-      - db
-      - api
-      - redis
-
-  flower:
-    image: mher/flower
-    restart: always
+      - ./storage:/storage
+      - ./log:/var/log/o3go
     env_file:
       - ./.env
     environment:
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - FLOWER_PORT=5555
-      - FLOWER_PERSISTENT=True
-      - FLOWER_STATE_SAVE_INTERVAL=10000
-      - FLOWER_DB=/data/flower.db
+      LOG_NAME: o3go.api
+      LOG_PATH: /var/log/o3go/app.log
+      TZ: UTC
+      DATABASE_POOL_SIZE: ${API_DATABASE_POOL_SIZE:-20}
+      DATABASE_MAX_OVERFLOW: ${API_DATABASE_MAX_OVERFLOW:-10}
+    tty: true
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:8000:8000'
+    healthcheck:
+      test: ["CMD", "python", "healthcheck.py", "api"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
+
+  worker-webhook:
+    <<: *worker
+    command: >-
+      celery -A tasks.celery worker --loglevel=info
+      --hostname=webhook@%h --queues=webhooks
+      --concurrency=${WEBHOOK_WORKER_CONCURRENCY:-12}
+      --prefetch-multiplier=1 --max-tasks-per-child=1000
+    environment:
+      LOG_NAME: o3go.worker.webhook
+      LOG_PATH: /var/log/o3go/worker-webhook.log
+      TZ: UTC
+      CELERY_WORKER_NAME: webhook
+      DATABASE_POOL_SIZE: ${WEBHOOK_DATABASE_POOL_SIZE:-2}
+      DATABASE_MAX_OVERFLOW: ${WEBHOOK_DATABASE_MAX_OVERFLOW:-0}
+
+  worker-analytics:
+    <<: *worker
+    command: >-
+      celery -A tasks.celery worker --loglevel=info
+      --hostname=analytics@%h --queues=analytics
+      --concurrency=${ANALYTICS_WORKER_CONCURRENCY:-2}
+      --prefetch-multiplier=1 --max-tasks-per-child=1000
+    environment:
+      LOG_NAME: o3go.worker.analytics
+      LOG_PATH: /var/log/o3go/worker-analytics.log
+      TZ: UTC
+      CELERY_WORKER_NAME: analytics
+      DATABASE_POOL_SIZE: ${ANALYTICS_DATABASE_POOL_SIZE:-2}
+      DATABASE_MAX_OVERFLOW: ${ANALYTICS_DATABASE_MAX_OVERFLOW:-0}
+
+  # Optional, matching the API/workers' dependency versions.
+  flower:
+    profiles: ["monitoring"]
+    build: .
+    restart: unless-stopped
+    command: >-
+      celery -A tasks.celery flower --port=5555
+      --persistent=True --state_save_interval=10000 --db=/data/flower.db
+    env_file:
+      - ./.env
+    environment:
+      LOG_NAME: o3go.flower
+      LOG_PATH: /var/log/o3go/flower.log
+      TZ: UTC
     volumes:
       - flower_data:/data/
+      - ./log:/var/log/o3go
     depends_on:
-      - redis
-      - api
-      - worker
+      redis:
+        condition: service_healthy
     ports:
-      - '5555:5555'
+      - '127.0.0.1:5555:5555'
+    healthcheck:
+      test: ["CMD", "python", "healthcheck.py", "flower"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
   web:
     image: nginx
+    restart: unless-stopped
     ports:
-      - '8888:8888'
+      - '127.0.0.1:8888:8888'
     volumes:
       - ./html/:/usr/share/nginx/html/
       - ./services/nginx.conf:/etc/nginx/conf.d/nginx.conf
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "5", "http://127.0.0.1:8888/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
 volumes:
   postgres_data:

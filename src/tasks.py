@@ -4,12 +4,13 @@ import asyncio
 from datetime import datetime, date, timedelta
 from typing import Any, Optional, Tuple, Union
 from celery import Celery, signals
+from kombu import Queue
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import update
 
 from core.config import settings
 from core.logger import logger, E
-from db.session import async_session
+from db.session import async_session, engine
 from services.export.employee_analytics import generate_analytics_files
 from services.export.report_rows import build_report_rows
 
@@ -24,6 +25,20 @@ celery.conf.result_backend = settings.CELERY_RESULT_BACKEND
 celery.conf.broker_connection_retry_on_startup = True
 celery.conf.worker_hijack_root_logger = False
 celery.conf.worker_redirect_stdouts = False
+celery.conf.task_queues = (Queue('webhooks'), Queue('analytics'))
+celery.conf.task_routes = {
+    'webhook': {'queue': 'webhooks'},
+    'analytics': {'queue': 'analytics'},
+    # The demo/sleep task must not occupy webhook processes.
+    'create_task': {'queue': 'analytics'},
+}
+
+
+@signals.worker_process_init.connect
+def reset_db_pool_after_fork(**kwargs):
+    # Never reuse connections inherited from the worker parent process.
+    # close=False replaces the pool without touching the parent's connections.
+    engine.sync_engine.dispose(close=False)
 
 
 @signals.setup_logging.connect
