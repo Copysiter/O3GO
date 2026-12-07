@@ -38,8 +38,8 @@ window.initGrid = function() {
                 sent_avg: 'Sent, avg',
                 delivered: 'Delivered',
                 delivered_pct: 'Delivered, %',
-                account_cost: 'Account Cost',
-                account_profit: 'Accounts Profit',
+                code_cost: 'Code Cost',
+                code_profit: 'Code Profit',
                 message_cost: 'Message Cost',
                 message_profit: 'Messages Profit'
             };
@@ -56,8 +56,8 @@ window.initGrid = function() {
                             title: "<span class='rotate'>" + title + "</span>",
                             rowSpan: 2,
                             sortable: ![
-                                'code_pct', 'delivered_pct', 'account_cost',
-                                'account_profit', 'sent_avg', 'message_cost',
+                                'code_pct', 'delivered_pct', 'code_cost',
+                                'code_profit', 'sent_avg', 'message_cost',
                                 'message_profit'
                             ].includes(key),
                             filterable: false,
@@ -81,7 +81,7 @@ window.initGrid = function() {
                                         return 0;
                                     }
                                 }
-                                if (key == 'account_cost') {
+                                if (key == 'code_cost') {
                                     return obj.cost_1;
                                 }
                                 if (key == 'sent_avg') {
@@ -107,12 +107,12 @@ window.initGrid = function() {
                                         return 0;
                                     }
                                 }
-                                if (key == 'account_profit') {
+                                if (key == 'code_profit') {
                                     if (
                                         obj.cost_1 != undefined &&
-                                        item.hasOwnProperty('account_count_' + obj.id)
+                                        item.hasOwnProperty('code_count_' + obj.id)
                                     ) {
-                                        return (obj.cost_1 * item['account_count_' + obj.id]).toFixed(2);
+                                        return (obj.cost_1 * item['code_count_' + obj.id]).toFixed(2);
                                     } else {
                                         return 0;
                                     }
@@ -409,8 +409,8 @@ window.initGrid = function() {
                             mode: 'menu',
                         },
                         columns: [{
-                            field: 'account_profit',
-                            title: "<span class='rotate'>Accounts Profit</span>",
+                            field: 'code_profit',
+                            title: "<span class='rotate'>Code Profit</span>",
                             sortable: false,
                             filterable: false,
                             headerAttributes: {
@@ -421,8 +421,8 @@ window.initGrid = function() {
                                 let total = 0;
                                 if (servicesData) {
                                     servicesData.forEach((obj) => {
-                                        if (obj.columns && obj.columns.includes('account_profit') && obj.cost_1 != undefined) {
-                                            let fieldName = 'account_count_' + obj.id;
+                                        if (obj.columns && obj.columns.includes('code_profit') && obj.cost_1 != undefined) {
+                                            let fieldName = 'code_count_' + obj.id;
                                             if (item.hasOwnProperty(fieldName) && item[fieldName]) {
                                                 total += obj.cost_1 * item[fieldName];
                                             }

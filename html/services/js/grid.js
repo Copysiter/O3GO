@@ -243,7 +243,7 @@ window.initGrid = function() {
                 },
                 {
                     field: 'cost_1',
-                    title: 'Account Cost',
+                    title: 'Code Cost',
                     filterable: false,
                 },
                 {

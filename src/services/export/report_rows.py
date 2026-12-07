@@ -42,30 +42,30 @@ async def build_report_rows(
         costs[svc_key] = {
             'cost_1': svc.cost_1 or 0,
             'cost_2': svc.cost_2 or 0,
-            'has_account_profit': 'account_profit' in (svc.columns or []),
+            'has_code_profit': 'code_profit' in (svc.columns or []),
         }
 
     for report in reports:
-        account_profit = 0
+        code_profit = 0
         message_profit = 0
         for svc_key, svc_costs in costs.items():
-            account_count = report.get(f'{svc_key}_account_count', 0) or 0
+            code_count = report.get(f'{svc_key}_code_count', 0) or 0
             sent_count = report.get(f'{svc_key}_sent_count', 0) or 0
-            report[f'{svc_key}_account_cost'] = svc_costs['cost_1']
-            service_account_profit = (
-                svc_costs['cost_1'] * account_count
-                if svc_costs['has_account_profit'] else 0
+            report[f'{svc_key}_code_cost'] = svc_costs['cost_1']
+            service_code_profit = (
+                svc_costs['cost_1'] * code_count
+                if svc_costs['has_code_profit'] else 0
             )
-            report[f'{svc_key}_account_profit'] = round(
-                service_account_profit, 2
+            report[f'{svc_key}_code_profit'] = round(
+                service_code_profit, 2
             )
             report[f'{svc_key}_message_cost'] = svc_costs['cost_2']
             report[f'{svc_key}_message_profit'] = round(
                 svc_costs['cost_2'] * sent_count, 2
             )
-            account_profit += service_account_profit
+            code_profit += service_code_profit
             message_profit += svc_costs['cost_2'] * sent_count
-        report['account_profit'] = round(account_profit, 2)
+        report['code_profit'] = round(code_profit, 2)
         report['message_profit'] = round(message_profit, 2)
 
     return reports, services

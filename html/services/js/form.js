@@ -24,7 +24,7 @@ function showEditForm(model) {
             },
             {
                 field: 'cost_1',
-                label: 'Account Cost',
+                label: 'Code Cost',
                 editor: 'NumericTextBox',
                 editorOptions: {
                     min: 0,
@@ -96,8 +96,8 @@ function showEditForm(model) {
                             {text: 'Sent, avg', value: 'sent_avg'},
                             {text: 'Delivered', value: 'delivered'},
                             {text: 'Delivered, %', value: 'delivered_pct'},
-                            {text: 'Account Cost', value: 'account_cost'},
-                            {text: 'Accounts Profit', value: 'account_profit'},
+                            {text: 'Code Cost', value: 'code_cost'},
+                            {text: 'Code Profit', value: 'code_profit'},
                             {text: 'Message Cost', value: 'message_cost'},
                             {text: 'Messages Profit', value: 'message_profit'}
                         ]
@@ -114,7 +114,7 @@ function showEditForm(model) {
             {
                 field: 'columns_help',
                 label: false,
-                editor: "<div class='text-muted fs-12 mt-n2'>Accounts Profit = Account Cost x accounts. Messages Profit = Message Cost x sent.</div>",
+                editor: "<div class='text-muted fs-12 mt-n2'>Code Profit = Code Cost x codes. Messages Profit = Message Cost x sent.</div>",
                 colSpan: 12,
             },
             {
