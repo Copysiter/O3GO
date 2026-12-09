@@ -21,6 +21,8 @@ COUNTER_LABELS = {
 }
 
 MONEY_LABELS = {
+    'account_cost': 'Account Cost',
+    'account_profit': 'Accounts Profit',
     'code_cost': 'Code Cost',
     'code_profit': 'Code Profit',
     'message_cost': 'Message Cost',
@@ -64,6 +66,7 @@ def _build_dataframe(rows: list[dict[str, Any]], services: list[Any], report_mod
             'Ext ID': row.get('device_ext_id'),
             'Root': row.get('device_root'),
             'Operator': row.get('device_operator'),
+            'Accounts Profit': row.get('account_profit') or 0,
             'Code Profit': row.get('code_profit') or 0,
             'Messages Profit': row.get('message_profit') or 0,
             'Timestamp': row.get('timestamp'),

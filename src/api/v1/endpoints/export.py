@@ -188,6 +188,8 @@ async def export_report(
         'sent_avg': 'Sent, avg',
         'delivered': 'Delivered',
         'delivered_pct': 'Delivered, %',
+        'account_cost': 'Account Cost',
+        'account_profit': 'Accounts Profit',
         'code_cost': 'Code Cost',
         'code_profit': 'Code Profit',
         'message_cost': 'Message Cost',
@@ -249,11 +251,12 @@ async def export_report(
 
     # Итоговые стоимости — всегда показываем
     col_keys.extend([
+        ('account_profit', None, 'account_profit'),
         ('code_profit', None, 'code_profit'),
         ('message_profit', None, 'message_profit'),
     ])
     excel_headers.extend([
-        'Code Profit', 'Messages Profit'
+        'Accounts Profit', 'Code Profit', 'Messages Profit'
     ])
 
     # Глобальные колонки — всегда показываем

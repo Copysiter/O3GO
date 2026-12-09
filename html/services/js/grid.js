@@ -112,6 +112,9 @@ window.initGrid = function() {
                                 editable: true,
                                 validation: { required: true },
                             },
+                            cost_1: { type: 'number', defaultValue: 0 },
+                            cost_2: { type: 'number', defaultValue: 0 },
+                            cost_3: { type: 'number', defaultValue: 0 },
                             is_active: { type: 'boolean', editable: true },
                             actions: { type: 'object', editable: false },
                         },
@@ -243,12 +246,17 @@ window.initGrid = function() {
                 },
                 {
                     field: 'cost_1',
-                    title: 'Code Cost',
+                    title: 'Account Cost',
                     filterable: false,
                 },
                 {
                     field: 'cost_2',
                     title: 'Message Cost',
+                    filterable: false,
+                },
+                {
+                    field: 'cost_3',
+                    title: 'Code Cost',
                     filterable: false,
                 },
                 {

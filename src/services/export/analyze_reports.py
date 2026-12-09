@@ -13,7 +13,7 @@
 Файлы в папке должны быть .xlsx, имя файла = имя сотрудника.
 В каждом файле — лист с колонками формата (API Key, Ext ID, Operator,
 Click/Wa/Business/Regular/Viber/Kakao Code/Account/Sent ...,
-Code Profit, Messages Profit, Timestamp, Timedelta, ...).
+Accounts Profit, Code Profit, Messages Profit, Timestamp, Timedelta, ...).
 
 Файл может содержать итоговую строку (с пустым API Key) — она игнорируется.
 Если в файле несколько разных API Key, скрипт автоматически детектит
@@ -52,7 +52,16 @@ except ImportError:
 # 1. ЗАГРУЗКА И ПОДГОТОВКА ДАННЫХ
 # =============================================================
 
-REQUIRED_COLS = ['API Key', 'Code Profit', 'Messages Profit']
+REQUIRED_COLS = ['API Key', 'Messages Profit']
+PROFIT_COLS = ('Accounts Profit', 'Code Profit', 'Messages Profit')
+
+
+def has_report_columns(columns) -> bool:
+    # Accept both historical account-only and code-only exports without
+    # reinterpreting one type of income as the other. Missing profits are zero.
+    return (all(col in columns for col in REQUIRED_COLS)
+            and any(col in columns for col in PROFIT_COLS[:2]))
+
 
 # =============================================================
 # ЦЕЛЕВОЙ ПОКАЗАТЕЛЬ
@@ -223,7 +232,7 @@ def load_with_config(files: list, config: dict) -> tuple:
             skipped.append(f"{fp.name}: {e}")
             continue
 
-        if not all(c in df.columns for c in REQUIRED_COLS):
+        if not has_report_columns(df.columns):
             skipped.append(f"{fp.name}: нет нужных колонок")
             continue
 
@@ -309,7 +318,7 @@ def _load_by_filename(files: list) -> tuple:
             skipped.append(f"{fp.name}: {e}")
             continue
 
-        if not all(c in df.columns for c in REQUIRED_COLS):
+        if not has_report_columns(df.columns):
             skipped.append(f"{fp.name}: нет нужных колонок")
             continue
 
@@ -356,23 +365,17 @@ def enrich(all_data: pd.DataFrame) -> pd.DataFrame:
             return pd.to_numeric(all_data[name], errors='coerce').fillna(default)
         return pd.Series([default] * len(all_data), index=all_data.index)
 
-    all_data['Итого_руб'] = col('Code Profit') + col('Messages Profit')
+    all_data['Итого_руб'] = sum(col(label) for label in PROFIT_COLS)
 
-    # Доходы по каналам
-    all_data['Доход_Click'] = col('click Code Profit')
-    all_data['Доход_Wa'] = (
-        col('wa_load Code Profit') + col('wa_load Messages Profit')
-    )
-    all_data['Доход_Business'] = col('business Code Profit')
-    all_data['Доход_Regular'] = (
-        col('regular Code Profit') + col('regular Messages Profit')
-    )
-    all_data['Доход_Viber'] = (
-        col('viber Code Profit') + col('viber Messages Profit')
-    )
-    all_data['Доход_Kakao'] = (
-        col('kakao Code Profit') + col('kakao Messages Profit')
-    )
+    # Backend profits already exclude disabled Profit columns. Sum each
+    # independent component, including messages for Click and Business.
+    for channel, prefix in (
+        ('Click', 'click'), ('Wa', 'wa_load'), ('Business', 'business'),
+        ('Regular', 'regular'), ('Viber', 'viber'), ('Kakao', 'kakao'),
+    ):
+        all_data[f'Доход_{channel}'] = sum(
+            col(f'{prefix} {label}') for label in PROFIT_COLS
+        )
 
     # Метрики качества и активности
     all_data['Коды_всего'] = (
@@ -584,10 +587,11 @@ def compute_model_stats(all_data: pd.DataFrame) -> pd.DataFrame:
 # АНАЛИЗ ЭФФЕКТИВНОСТИ ПО СЕРВИСАМ (динамический)
 # =============================================================
 # Современный отчёт из системы содержит десятки сервисов, у каждого
-# единый набор из 12 метрик-счётчиков + 4 денежных:
+# единый набор из 12 метрик-счётчиков + 6 денежных:
 #   <Сервис> Start / Number / Code / No Code / Waiting / Bad /
 #            Error 1 / Error 2 / Account / Account Ban / Sent / Delivered
-#   <сервис> Code Cost / Code Profit / Message Cost / Messages Profit
+#   <сервис> Account Cost / Accounts Profit / Code Cost / Code Profit /
+#            Message Cost / Messages Profit
 #
 # Функция автоматически находит ВСЕ сервисы по суффиксу 'Start Count'
 # и считает метрики эффективности, о которых просил пользователь:
@@ -1037,7 +1041,7 @@ def run_sanity_checks(all_data: pd.DataFrame, summary: pd.DataFrame,
 
     # 3. Completeness — пропуски в ключевых колонках
     key_cols = [
-        'API Key', 'Ext ID', 'Code Profit', 'Messages Profit',
+        'API Key', 'Ext ID', 'Accounts Profit', 'Code Profit', 'Messages Profit',
     ]
     for col in key_cols:
         if col in all_data.columns:
@@ -1304,20 +1308,26 @@ METHODOLOGY_TEMPLATE = """# Methodology — методология расчёт�
 ## Что считаем и из каких полей
 
 ### Доход (Итого_руб)
-**Формула:** `Code Profit + Messages Profit` по каждой строке отчёта.
-**Источник:** колонки `Code Profit`, `Messages Profit` исходных xlsx.
+**Формула:** `Accounts Profit + Code Profit + Messages Profit` по каждой строке отчёта.
+**Источник:** колонки `Accounts Profit`, `Code Profit`, `Messages Profit` исходных xlsx.
 **Единица:** рубли.
+
+Ставки независимы: `cost_1 × accounts`, `cost_3 × codes`, `cost_2 × sent`.
+В выгрузке из системы каждая сумма включается в доход только при включённой
+соответствующей колонке Profit в настройках сервиса. Видимость колонки Cost
+на начисление не влияет. В старых выгрузках отсутствующий вид прибыли считается
+нулевым; доход по аккаунтам не подменяется доходом по кодам и наоборот.
 
 ### Доход по каналам (₽)
 
 | Канал | Формула |
 |---|---|
-| Click | `click Code Profit` |
-| WhatsApp рассылка | `wa_load Code Profit + wa_load Messages Profit` |
-| Business | `business Code Profit` |
-| Regular (SMS) | `regular Code Profit + regular Messages Profit` |
-| Viber | `viber Code Profit + viber Messages Profit` |
-| Kakao | `kakao Code Profit + kakao Messages Profit` |
+| Click | `click Accounts Profit + click Code Profit + click Messages Profit` |
+| WhatsApp рассылка | `wa_load Accounts Profit + wa_load Code Profit + wa_load Messages Profit` |
+| Business | `business Accounts Profit + business Code Profit + business Messages Profit` |
+| Regular (SMS) | `regular Accounts Profit + regular Code Profit + regular Messages Profit` |
+| Viber | `viber Accounts Profit + viber Code Profit + viber Messages Profit` |
+| Kakao | `kakao Accounts Profit + kakao Code Profit + kakao Messages Profit` |
 
 Сумма каналов должна совпадать с `Итого_руб` — это проверяется автоматически (см. отчёт о валидации).
 

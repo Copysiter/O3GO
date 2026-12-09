@@ -6,6 +6,14 @@ import crud
 import models
 
 
+# Each profit has its own rate, counter and visibility switch in service.columns.
+REPORT_PRICING = (
+    ('account', 'cost_1', 'account_count'),
+    ('code', 'cost_3', 'code_count'),
+    ('message', 'cost_2', 'sent_count'),
+)
+
+
 def calculate_report_metric(
     report: dict[str, Any], service_key: str, metric: str
 ) -> float | None:
@@ -40,32 +48,22 @@ async def build_report_rows(
     for svc in services:
         svc_key = (svc.name or svc.alias.title()).replace(' ', '_')
         costs[svc_key] = {
-            'cost_1': svc.cost_1 or 0,
-            'cost_2': svc.cost_2 or 0,
-            'has_code_profit': 'code_profit' in (svc.columns or []),
+            kind: (getattr(svc, rate_field) or 0,
+                   f'{kind}_profit' in (svc.columns or []))
+            for kind, rate_field, _ in REPORT_PRICING
         }
 
     for report in reports:
-        code_profit = 0
-        message_profit = 0
+        totals = {kind: 0 for kind, _, _ in REPORT_PRICING}
         for svc_key, svc_costs in costs.items():
-            code_count = report.get(f'{svc_key}_code_count', 0) or 0
-            sent_count = report.get(f'{svc_key}_sent_count', 0) or 0
-            report[f'{svc_key}_code_cost'] = svc_costs['cost_1']
-            service_code_profit = (
-                svc_costs['cost_1'] * code_count
-                if svc_costs['has_code_profit'] else 0
-            )
-            report[f'{svc_key}_code_profit'] = round(
-                service_code_profit, 2
-            )
-            report[f'{svc_key}_message_cost'] = svc_costs['cost_2']
-            report[f'{svc_key}_message_profit'] = round(
-                svc_costs['cost_2'] * sent_count, 2
-            )
-            code_profit += service_code_profit
-            message_profit += svc_costs['cost_2'] * sent_count
-        report['code_profit'] = round(code_profit, 2)
-        report['message_profit'] = round(message_profit, 2)
+            for kind, _, counter in REPORT_PRICING:
+                rate, visible = svc_costs[kind]
+                count = report.get(f'{svc_key}_{counter}', 0) or 0
+                profit = rate * count if visible else 0
+                report[f'{svc_key}_{kind}_cost'] = rate
+                report[f'{svc_key}_{kind}_profit'] = round(profit, 2)
+                totals[kind] += profit
+        for kind, total in totals.items():
+            report[f'{kind}_profit'] = round(total, 2)
 
     return reports, services

@@ -24,14 +24,14 @@ function showEditForm(model) {
             },
             {
                 field: 'cost_1',
-                label: 'Code Cost',
+                label: 'Account Cost',
                 editor: 'NumericTextBox',
                 editorOptions: {
                     min: 0,
                     step: 0.01,
                     format: "n2",
                 },
-                colSpan: 6,
+                colSpan: 4,
             },
             {
                 field: 'cost_2',
@@ -42,7 +42,18 @@ function showEditForm(model) {
                     step: 0.01,
                     format: "n2",
                 },
-                colSpan: 6,
+                colSpan: 4,
+            },
+            {
+                field: 'cost_3',
+                label: 'Code Cost',
+                editor: 'NumericTextBox',
+                editorOptions: {
+                    min: 0,
+                    step: 0.01,
+                    format: "n2",
+                },
+                colSpan: 4,
             },
             {
                 field: 'sep2',
@@ -96,6 +107,8 @@ function showEditForm(model) {
                             {text: 'Sent, avg', value: 'sent_avg'},
                             {text: 'Delivered', value: 'delivered'},
                             {text: 'Delivered, %', value: 'delivered_pct'},
+                            {text: 'Account Cost', value: 'account_cost'},
+                            {text: 'Accounts Profit', value: 'account_profit'},
                             {text: 'Code Cost', value: 'code_cost'},
                             {text: 'Code Profit', value: 'code_profit'},
                             {text: 'Message Cost', value: 'message_cost'},
@@ -114,7 +127,7 @@ function showEditForm(model) {
             {
                 field: 'columns_help',
                 label: false,
-                editor: "<div class='text-muted fs-12 mt-n2'>Code Profit = Code Cost x codes. Messages Profit = Message Cost x sent.</div>",
+                editor: "<div class='text-muted fs-12 mt-n2'>Accounts Profit = Account Cost x accounts. Code Profit = Code Cost x codes. Messages Profit = Message Cost x sent. Only enabled Profit columns contribute to total income.</div>",
                 colSpan: 12,
             },
             {
