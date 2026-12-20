@@ -13,6 +13,7 @@ from db.init_db import init_db
 from api.v1.api_router import api_router
 from api.ext.v1.api_router import api_router as ext_api_router
 from middlewares.stats import StatsMiddleware
+from api.health import router as health_router
 
 
 def init_app() -> FastAPI:
@@ -41,10 +42,7 @@ def init_app() -> FastAPI:
         lifespan=lifespan
     )
 
-    @app.get('/health/live', include_in_schema=False)
-    async def liveness():
-        # Liveness is deliberately independent of Redis/PostgreSQL availability.
-        return {'status': 'ok'}
+    app.include_router(health_router)
 
     app.add_middleware(
         CORSMiddleware,

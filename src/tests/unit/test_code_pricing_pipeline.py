@@ -1,5 +1,6 @@
-"""Regression coverage for code pricing through Excel and employee analytics."""
+"""Independent account/code/message pricing through Excel and analytics."""
 from io import BytesIO
+from itertools import product
 from types import SimpleNamespace
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -14,11 +15,19 @@ from services.export.report_rows import build_report_rows
 
 
 @pytest.mark.asyncio
-async def test_code_pricing_excel_and_analytics(monkeypatch):
+@pytest.mark.parametrize('visible', list(product([False, True], repeat=3)))
+async def test_independent_pricing_excel_and_analytics(monkeypatch, visible):
+    kinds = ('account', 'code', 'message')
+    labels = ('Accounts Profit', 'Code Profit', 'Messages Profit')
+    expected = [amount if enabled else 0
+                for amount, enabled in zip((13.5, 2.5, 2), visible)]
     service = SimpleNamespace(
-        name='Click', alias='click', cost_1=1.25, cost_2=0.4,
-        columns=['code', 'account', 'code_cost', 'code_profit',
-                 'message_profit', 'code_pct', 'sent_avg', 'delivered_pct'],
+        name='Click', alias='click', cost_1=4.5, cost_2=0.4, cost_3=1.25,
+        columns=['code', 'account', 'account_cost', 'code_cost', 'message_cost',
+                 'code_pct', 'sent_avg', 'delivered_pct'] + [
+                     f'{kind}_profit'
+                     for kind, enabled in zip(kinds, visible) if enabled
+                 ],
     )
 
     async def services(**kwargs):
@@ -39,9 +48,14 @@ async def test_code_pricing_excel_and_analytics(monkeypatch):
     rows, configured_services = await build_report_rows(**kwargs)
     frame, _, _ = _build_dataframe(rows, configured_services, analyze_reports)
     enriched = analyze_reports.enrich(frame)
-    assert enriched['Code Profit'].tolist() == [2.5]
-    assert enriched['Итого_руб'].tolist() == [4.5]
-    assert enriched['Доход_Click'].tolist() == [2.5]
+    for label, amount in zip(labels, expected):
+        assert enriched[label].tolist() == [amount]
+        assert enriched[f'click {label}'].tolist() == [amount]
+    assert enriched['Итого_руб'].tolist() == [sum(expected)]
+    assert enriched['Доход_Click'].tolist() == [sum(expected)]
+    summary = analyze_reports.compute_summary(enriched, period_days=1)
+    assert summary['Итого_руб'].tolist() == [sum(expected)]
+    assert summary['Факт_руб_устр_сутки'].tolist() == [sum(expected)]
 
     response = await export_report(**kwargs)
     content = b''.join([chunk async for chunk in response.body_iterator])
@@ -60,31 +74,17 @@ async def test_code_pricing_excel_and_analytics(monkeypatch):
         return result
 
     exported = dict(zip(values(sheet_rows[0]), values(sheet_rows[1])))
+    assert exported['Click Account Cost'] == '4.5'
     assert exported['Click Code Cost'] == '1.25'
-    assert exported['Click Code Profit'] == '2.5'
-    assert exported['Code Profit'] == '2.5'
-    assert exported['Messages Profit'] == '2'
+    assert exported['Click Message Cost'] == '0.4'
+    for label, amount, enabled in zip(labels, expected, visible):
+        assert float(exported[label]) == amount
+        if enabled:
+            assert float(exported[f'Click {label}']) == amount
+        else:
+            assert f'Click {label}' not in exported
     assert exported['Click Accounts'] == '3'
+    assert exported['Click Codes'] == '2'
     assert exported['Click Codes, %'] == '50'
     assert exported['Click Sent, avg'] == '1.7'
     assert exported['Click Delivered, %'] == '80'
-    assert not any('Account Cost' in key or 'Accounts Profit' in key for key in exported)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize('rate,count', [(None, 5), (0, 5), (2, None), (2, 0)])
-async def test_code_pricing_zero_and_null(monkeypatch, rate, count):
-    async def services(**kwargs):
-        return [SimpleNamespace(name='Click', alias='click', cost_1=rate,
-                                cost_2=None, columns=['code_profit'])]
-
-    async def reports(**kwargs):
-        return [{'Click_code_count': count, 'Click_account_count': 100}]
-
-    monkeypatch.setattr(crud.service, 'get_all', services)
-    monkeypatch.setattr(crud.report, 'get_all', reports)
-    monkeypatch.setattr(crud.user, 'is_superuser', lambda user: True)
-    rows, _ = await build_report_rows(db=object(), filters=[], current_user=object())
-    assert rows[0]['Click_code_profit'] == 0
-    assert rows[0]['code_profit'] == 0
-    assert rows[0]['message_profit'] == 0

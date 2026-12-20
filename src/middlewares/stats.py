@@ -29,6 +29,9 @@ class StatsMiddleware(BaseHTTPMiddleware):
         self.block_urls = block_urls
 
     async def dispatch(self, request: Request, call_next: Awaitable) -> None:
+        # Health probes must remain independent of the statistics service.
+        if request.url.path in {'/health/live', '/health/ready'}:
+            return await call_next(request)
         self.statsd = await StatsClient(
             host=self.host, port=self.port, prefix=self.prefix
         )
